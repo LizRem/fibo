@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fibo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday maths tool, calm and exact
+   IDEA a draughtsman's construction sheet: squares cut from a rectangle, spiral inked over them
+   PICTURE the live rectangle, six gold squares and the spiral, redrawn as values change
+   COLOUR white ground, black ink, gold squares, one blue spiral line
+   TYPE Inter throughout
+   LAYOUT one control row, then the drawing at full width; controls wrap on a phone */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#13120f);--ink:light-dark(#16140f,#f3efe6);--mute:light-dark(#5f5a50,#aaa293);--rule:light-dark(#e4ded2,#34302a);--gold:light-dark(#e0a22a,#e8b445);--line:light-dark(#1b3fbf,#93a8ff)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(20px,3vw,36px);padding-left:max(5vw,16px);padding-right:max(5vw,16px);max-width:1180px;margin:0 auto}
+main.band{padding-top:0;display:flex;flex-direction:column;gap:12px}
+h1{font:700 clamp(32px,4.4vw,50px)/1.05 Inter,system-ui,sans-serif;letter-spacing:-.02em;margin:0;text-wrap:balance}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 22px}
+.grp{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.lab{font-size:14px;color:var(--mute)}
+.fig{position:relative;height:clamp(300px,62vh,640px);border:1px solid var(--rule);border-radius:6px;background:var(--bg)}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.fig rect.sq{cursor:pointer}
+.fig rect.sq:focus-visible{outline:none;stroke:var(--line);stroke-width:4}
+.fig path,.fig text{pointer-events:none}
+svg text{paint-order:stroke;stroke:var(--bg);stroke-width:4px;font-family:Inter,system-ui,sans-serif}
+.ed{position:absolute;width:104px;text-align:center;font-weight:600;box-shadow:0 2px 10px rgba(0,0,0,.25);border:2px solid var(--line)!important}
+.hint{font-size:14px;color:var(--mute);margin:0}
+button,input{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--rule);border-radius:5px;min-height:44px;padding:0 12px}
+button{cursor:pointer;font-weight:500}
+button:hover{border-color:var(--ink)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--line);outline-offset:2px}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.seg{display:flex;flex-wrap:wrap}
+.seg button{border-radius:0;margin-left:-1px}
+.seg button:first-child{border-radius:5px 0 0 5px;margin-left:0}
+.seg button:last-child{border-radius:0 5px 5px 0}
+#reset{margin-left:auto}
+@media(max-width:600px){#reset{margin-left:0}.seg button{padding:0 10px}}
+</style>
+</head>
+<body>
+<header class="band">
+<h1>Fibo</h1>
+</header>
+<main class="band">
+<div class="bar">
+<div class="grp"><span class="lab">Spiral</span><div class="seg" role="group" aria-label="Spiral type"><button id="mFib" type="button">Fibonacci</button><button id="mGold" type="button">Golden ratio</button></div><button id="round" type="button">Whole numbers</button></div>
+<div class="grp"><span class="lab">Unit</span><div class="seg" id="units" role="group" aria-label="Unit"></div></div>
+<button id="reset" type="button">Reset</button>
+</div>
+<div class="fig" id="fig"><svg id="svg" aria-label="Rectangle divided into six squares with a spiral. Select a square to change its length."></svg><input id="ed" class="ed" type="text" inputmode="decimal" autocomplete="off" aria-label="Length" hidden></div>
+<p class="hint" id="hint"></p>
+</main>
+<script>
+{
+const N=8;
+const PHI=(1+Math.sqrt(5))/2;
+const FIB=[21,13,8,5,3,2,1,1];
+const UNITS=[['mm','mm'],['cm','cm'],['m','m'],['ftin','ft/in']];
+const $=id=>document.getElementById(id);
+const svg=$('svg'),fig=$('fig'),ed=$('ed');
+const esc=v=>String(v).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+function ftin(v,whole){
+  const t=whole?Math.round(v):Math.round(v*10)/10;
+  let f=Math.floor(t/12+1e-9),r=Math.round((t-f*12)*10)/10;
+  if(r>=12){f++;r=0}
+  return f?(r?`${f}'${r}"`:`${f}'`):`${r}"`;
+}
+function parseLen(s){
+  if(st.unit!=='ftin')return parseFloat(s);
+  const m=s.trim().toLowerCase().replace(/[′’]/g,"'").replace(/[″”]|''/g,'"').match(/^(?:(\d*\.?\d+)\s*(?:'|ft|feet|foot))?\s*(?:(\d*\.?\d+)\s*(?:"|in|inch|inches)?)?$/);
+  if(!m||(!m[1]&&!m[2]))return NaN;
+  return(+m[1]||0)*12+(+m[2]||0);
+}
+const isFt=()=>st.unit==='ftin';
+const lab=v=>isFt()?ftin(v,st.round):st.round?String(Math.round(v)):fmt(v);
+const fmt=v=>Number.isFinite(v)?v.toLocaleString(undefined,{maximumFractionDigits:2}):'—';
+const tone=(k,n)=>`color-mix(in srgb,var(--gold) ${Math.round(92-62*k/Math.max(1,n-1))}%,var(--bg))`;
+const gold=(s1,n)=>Array.from({length:n},(_,k)=>s1/PHI**k);
+function fibFrom(v,i){
+  const r=Math.round(v/PHI);
+  const down=[v,r>0&&r<=v?r:v/PHI];
+  while(down.length<N-i){
+    const c=down.at(-2)-down.at(-1);
+    if(c<=1e-9||c>down.at(-1)+1e-9)break;
+    down.push(c);
+  }
+  if(down.length<N-i)return FIB.map(x=>x*v/FIB[i]);
+  const up=[];
+  let a=down[0],b=down[1];
+  for(let k=0;k<i;k++){const p=a+b;up.unshift(p);b=a;a=p}
+  return[...up,...down.slice(0,N-i)];
+}
+let edI=-1,hi=-1,boxes=[];
+let st=load();
+const lens=()=>st.mode==='fib'?st.fib:gold(st.g,st.fib.length);
+function load(){
+  try{const v=JSON.parse(localStorage.getItem('fib-gold-spiral-4')||'null');if(v&&Array.isArray(v.fib)&&v.fib.length===N&&v.fib.every(x=>x>0)&&v.g>0&&(v.mode==='fib'||v.mode==='gold')&&typeof v.unit==='string'){if(!UNITS.some(([k])=>k===v.unit))v.unit='cm';return v}}catch(e){}
+  return{mode:'fib',fib:[...FIB],g:FIB[0],unit:'cm'};
+}
+function save(){try{localStorage.setItem('fib-gold-spiral-4',JSON.stringify(st))}catch(e){}}
+function layout(s){
+  let x=0,y=0,w=s[0]+s[1],h=s[0];
+  return s.map((v,k)=>{
+    const d=k%4;let q;
+    if(d===0){q={x,y};x+=v;w-=v}
+    else if(d===1){q={x,y};y+=v;h-=v}
+    else if(d===2){q={x:x+w-v,y};w-=v}
+    else{q={x,y:y+h-v};h-=v}
+    const a=[[q.x,q.y+v,q.x+v,q.y],[q.x,q.y,q.x+v,q.y+v],[q.x+v,q.y,q.x,q.y+v],[q.x+v,q.y+v,q.x,q.y]][d];
+    return{...q,v,a};
+  });
+}
+function draw(){
+  const W=fig.clientWidth,H=fig.clientHeight,P=W<520?14:26;
+  const sq=layout(lens());
+  const xs=sq.flatMap(q=>[q.x,q.x+q.v]),ys=sq.flatMap(q=>[q.y,q.y+q.v]);
+  const x0=Math.min(...xs),y0=Math.min(...ys),bw=Math.max(...xs)-x0,bh=Math.max(...ys)-y0;
+  const k=Math.min((W-2*P)/bw,(H-2*P)/bh);
+  const ox=(W-bw*k)/2-x0*k,oy=(H-bh*k)/2-y0*k;
+  const X=v=>ox+v*k,Y=v=>oy+v*k,u=isFt()?'':esc(st.unit);
+  let out='';
+  sq.forEach((q,i)=>{
+    out+=`<rect class="sq" data-i="${i}" tabindex="0" role="button" aria-label="Square ${i+1}, ${esc(lab(q.v))} ${u}. Change length" x="${X(q.x)}" y="${Y(q.y)}" width="${q.v*k}" height="${q.v*k}" fill="${tone(i,sq.length)}" stroke="var(--ink)" stroke-width="${i===hi?3:1.2}" fill-opacity="${hi<0||i===hi?1:.45}"/>`;
+  });
+  sq.forEach(q=>{
+    const r=q.v*k;
+    out+=`<path d="M${X(q.a[0])} ${Y(q.a[1])}A${r} ${r} 0 0 1 ${X(q.a[2])} ${Y(q.a[3])}" fill="none" stroke="var(--line)" stroke-width="${W<520?2.5:3.5}" stroke-linecap="round"/>`;
+  });
+  sq.forEach((q,i)=>{
+    const r=q.v*k,cx=X(q.x)+r/2,cy=Y(q.y)+r/2;
+    boxes[i]={cx,cy};
+    if(i===edI)return;
+    const len=lab(q.v).length;
+    const fs=Math.max(10,Math.min(40,r/Math.max(2.4,len*.75)));
+    if(r>=Math.max(13,len*fs*.62+4))out+=`<text x="${cx}" y="${cy+(r>=70?fs*.2:fs*.36)}" text-anchor="middle" font-size="${fs}" font-weight="600" fill="var(--ink)">${esc(lab(q.v))}</text>`;
+    if(r>=70&&u)out+=`<text x="${cx}" y="${cy+fs*.2+20}" text-anchor="middle" font-size="14" fill="var(--ink)">${u}</text>`;
+  });
+  svg.innerHTML=out;
+  if(edI>=0){const b=boxes[edI];ed.style.left=(b.cx-52)+'px';ed.style.top=(b.cy-22)+'px'}
+}
+function controls(){
+  $('mFib').setAttribute('aria-pressed',st.mode==='fib');
+  $('mGold').setAttribute('aria-pressed',st.mode==='gold');
+  $('round').setAttribute('aria-pressed',!!st.round);
+  $('units').innerHTML=UNITS.map(([k,l])=>`<button type="button" data-u="${k}" aria-pressed="${st.unit===k}">${l}</button>`).join('');
+  $('hint').textContent=st.mode==='fib'
+    ?'Click a square to type a new length. Squares below it are found by subtracting, squares above it by adding. Numbers too small for 8 whole squares use fractions.'
+    :'Click a square to type a new length. Every square stays 1.618 times the next one.';
+  if(isFt())$('hint').textContent+=' Type feet and inches like 5\'2". A number on its own means inches.';
+  if(st.round)$('hint').textContent+=' Labels are rounded to the nearest whole number. The drawing keeps the exact sizes.';
+}
+function update(){controls();draw();save()}
+function setLen(i,v){
+  if(!(v>0))return;
+  if(st.mode==='fib')st.fib=fibFrom(v,i);else st.g=v*PHI**i;
+  update();
+}
+function setMode(m){
+  if(m===st.mode)return;
+  if(m==='gold')st.g=st.fib[0];
+  st.mode=m;update();
+}
+function openEd(i){edI=i;ed.hidden=false;ed.inputMode=isFt()?'text':'decimal';ed.value=isFt()?ftin(lens()[i],false):+lens()[i].toFixed(2);ed.setAttribute('aria-label',`Length of square ${i+1}`);draw();ed.focus();ed.select()}
+function closeEd(){if(edI<0)return;const i=edI;edI=-1;ed.hidden=true;draw();svg.querySelector(`[data-i="${i}"]`)?.focus({preventScroll:true})}
+$('mFib').addEventListener('click',()=>setMode('fib'));
+$('mGold').addEventListener('click',()=>setMode('gold'));
+$('round').addEventListener('click',()=>{st.round=!st.round;update()});
+$('reset').addEventListener('click',()=>{st.fib=[...FIB];st.g=FIB[0];update()});
+$('units').addEventListener('click',e=>{const b=e.target.closest('button');if(b){st.unit=b.dataset.u;update()}});
+svg.addEventListener('click',e=>{const q=e.target.closest('[data-i]');if(q)openEd(+q.dataset.i)});
+svg.addEventListener('keydown',e=>{const q=e.target.closest('[data-i]');if(q&&(e.key==='Enter'||e.key===' ')){e.preventDefault();openEd(+q.dataset.i)}});
+svg.addEventListener('mouseover',e=>{const q=e.target.closest('[data-i]');const i=q?+q.dataset.i:-1;if(i!==hi){hi=i;draw()}});
+svg.addEventListener('mouseleave',()=>{hi=-1;draw()});
+ed.addEventListener('input',()=>setLen(edI,parseLen(ed.value)));
+ed.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key==='Escape')closeEd()});
+ed.addEventListener('blur',()=>setTimeout(closeEd,0));
+const ro=new ResizeObserver(draw);ro.observe(fig);
+update();
+}
+</script>
+</body>
+</html>
