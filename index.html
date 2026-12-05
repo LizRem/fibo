@@ -24,11 +24,16 @@ main.band{padding-top:0;display:flex;flex-direction:column;gap:12px}
 h1{font:700 clamp(32px,4.4vw,50px)/1.05 Inter,system-ui,sans-serif;letter-spacing:-.02em;margin:0;text-wrap:balance}
 .bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 22px}
 .grp{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-#width{width:7em;text-align:right;font-weight:600}
 .lab{font-size:14px;color:var(--mute)}
 .fig{position:relative;height:clamp(300px,62vh,640px);border:1px solid var(--rule);border-radius:6px;background:var(--bg)}
-.fig>svg{position:absolute;inset:0;width:100%;height:100%}
-.fig rect.sq{cursor:pointer}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%;touch-action:pan-y}
+.fig{overflow:hidden}
+.fig.zoomed>svg{touch-action:none;cursor:grab}
+.zoom{display:flex;gap:6px}
+.zoom button{min-width:44px;padding:0 10px;font-size:20px;line-height:1;background:color-mix(in srgb,var(--bg) 90%,transparent)}
+.zoom #zFit{font-size:15px}
+.fig rect.sq,.fig rect.wl{cursor:pointer}
+.fig rect.wl:hover,.fig rect.wl:focus-visible{outline:none;stroke:var(--line);stroke-width:2}
 .fig rect.sq:focus-visible{outline:none;stroke:var(--line);stroke-width:4}
 .fig path,.fig text{pointer-events:none}
 svg text{paint-order:stroke;stroke:var(--bg);stroke-width:4px;font-family:Inter,system-ui,sans-serif}
@@ -55,10 +60,10 @@ button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var
 <div class="bar">
 <div class="grp"><span class="lab">Spiral</span><div class="seg" role="group" aria-label="Spiral type"><button id="mFib" type="button">Fibonacci</button><button id="mGold" type="button">Golden ratio</button></div><button id="round" type="button">Whole numbers</button></div>
 <div class="grp"><span class="lab">Unit</span><div class="seg" id="units" role="group" aria-label="Unit"></div></div>
+<div class="zoom"><button id="zIn" type="button" aria-label="Zoom in">+</button><button id="zOut" type="button" aria-label="Zoom out">−</button><button id="zFit" type="button">Fit</button></div>
 <button id="reset" type="button">Reset</button>
 </div>
-<div class="grp"><label class="lab" for="width" id="wLab">Total width</label><input id="width" type="text" inputmode="decimal" autocomplete="off"></div>
-<div class="fig" id="fig"><svg id="svg" aria-label="Rectangle divided into six squares with a spiral. Select a square to change its length."></svg><input id="ed" class="ed" type="text" inputmode="decimal" autocomplete="off" aria-label="Length" hidden></div>
+<div class="fig" id="fig"><svg id="svg" aria-label="Rectangle divided into eight squares with a spiral. Select a square to change its length."></svg><input id="ed" class="ed" type="text" inputmode="decimal" autocomplete="off" aria-label="Length" hidden></div>
 <p class="hint" id="hint"></p>
 </main>
 <script>
@@ -109,7 +114,8 @@ function fibFrom(v,i){
   for(let k=0;k<i;k++){const p=a+b;up.unshift(p);b=a;a=p}
   return[...up,...down.slice(0,N-i)];
 }
-let edI=-1,hi=-1,boxes=[];
+let edI=-1,hi=-1,boxes=[],cur=null;
+const view={z:1,px:0,py:0};
 let st=load();
 const lens=()=>st.mode==='fib'?st.fib:gold(st.g,st.fib.length);
 function load(){
@@ -130,12 +136,15 @@ function layout(s){
   });
 }
 function draw(){
-  const W=fig.clientWidth,H=fig.clientHeight,P=W<520?14:26;
+  const W=fig.clientWidth,H=fig.clientHeight,P=W<520?14:26,PT=48;
   const sq=layout(lens());
   const xs=sq.flatMap(q=>[q.x,q.x+q.v]),ys=sq.flatMap(q=>[q.y,q.y+q.v]);
   const x0=Math.min(...xs),y0=Math.min(...ys),bw=Math.max(...xs)-x0,bh=Math.max(...ys)-y0;
-  const k=Math.min((W-2*P)/bw,(H-2*P)/bh);
-  const ox=(W-bw*k)/2-x0*k,oy=(H-bh*k)/2-y0*k;
+  const k0=Math.min((W-2*P)/bw,(H-P-PT)/bh);
+  const ox0=(W-bw*k0)/2-x0*k0,oy0=PT+(H-P-PT-bh*k0)/2-y0*k0;
+  const k=k0*view.z,ox=W/2+(ox0-W/2)*view.z+view.px,oy=H/2+(oy0-H/2)*view.z+view.py;
+  cur={W,H,k0,ox0,oy0,k,ox,oy,sq};
+  fig.classList.toggle('zoomed',view.z>1);
   const X=v=>ox+v*k,Y=v=>oy+v*k,u=isFt()?'':esc(st.unit);
   let out='';
   sq.forEach((q,i)=>{
@@ -154,6 +163,13 @@ function draw(){
     if(r>=Math.max(13,len*fs*.62+4))out+=`<text x="${cx}" y="${cy+(r>=70?fs*.2:fs*.36)}" text-anchor="middle" font-size="${fs}" font-weight="600" fill="var(--ink)">${esc(lab(q.v))}</text>`;
     if(r>=70&&u)out+=`<text x="${cx}" y="${cy+fs*.2+20}" text-anchor="middle" font-size="14" fill="var(--ink)">${u}</text>`;
   });
+  {
+    const xa=X(x0),xb=X(x0+bw),ya=Y(y0)-18,m=(xa+xb)/2,hd=8;
+    out+=`<g stroke="var(--ink)" stroke-width="1.5" fill="var(--ink)"><line x1="${xa+2}" y1="${ya}" x2="${xb-2}" y2="${ya}"/><path stroke="none" d="M${xa} ${ya}l${hd} -${hd/2}v${hd}zM${xb} ${ya}l-${hd} -${hd/2}v${hd}z"/></g>`;
+    const s=lens(),wt=lab(s[0]+s[1])+(u?' '+u:''),tw=wt.length*9+28;
+    boxes[N]={cx:m,cy:ya};
+    if(edI!==N)out+=`<rect class="wl" data-i="${N}" tabindex="0" role="button" aria-label="Total width ${esc(wt)}. Change total width" x="${m-tw/2}" y="${ya-15}" width="${tw}" height="30" rx="5" fill="var(--bg)" stroke="var(--rule)"/><text x="${m}" y="${ya+5}" text-anchor="middle" font-size="14" font-weight="600" fill="var(--ink)">${esc(wt)}</text>`;
+  }
   svg.innerHTML=out;
   if(edI>=0){const b=boxes[edI];ed.style.left=(b.cx-52)+'px';ed.style.top=(b.cy-22)+'px'}
 }
@@ -163,20 +179,16 @@ function controls(){
   $('round').setAttribute('aria-pressed',!!st.round);
   $('units').innerHTML=UNITS.map(([k,l])=>`<button type="button" data-u="${k}" aria-pressed="${st.unit===k}">${l}</button>`).join('');
   $('hint').textContent=st.mode==='fib'
-    ?'Click a square to type a new length. Squares below it are found by subtracting, squares above it by adding. Numbers too small for 8 whole squares use fractions.'
-    :'Click a square to type a new length. Every square stays 1.618 times the next one.';
+    ?'Click a square or the total width to type a new length. Scroll, pinch or use + to zoom in on the small squares, and drag to move around. Squares below it are found by subtracting, squares above it by adding. Numbers too small for 8 whole squares use fractions.'
+    :'Click a square or the total width to type a new length. Scroll, pinch or use + to zoom in on the small squares, and drag to move around. Every square stays 1.618 times the next one.';
   if(isFt())$('hint').textContent+=' Type feet and inches like 5\'2". A number on its own means inches.';
   if(st.round)$('hint').textContent+=' Labels are rounded to the nearest whole number. The drawing keeps the exact sizes.';
 }
-function widthBox(){
-  const s=lens(),w=s[0]+s[1];
-  if(document.activeElement!==$('width'))$('width').value=isFt()?ftin(w,false):+w.toFixed(2);
-  $('wLab').textContent=`Total width (${isFt()?'ft/in':st.unit})`;
-}
-function update(){controls();widthBox();draw();save()}
+function update(){controls();draw();save()}
 function setLen(i,v){
   if(!(v>0))return;
-  if(st.mode==='fib')st.fib=fibFrom(v,i);else st.g=v*PHI**i;
+  if(i===N){if(st.mode==='fib')st.fib=fibWidth(v);else st.g=v/PHI}
+  else if(st.mode==='fib')st.fib=fibFrom(v,i);else st.g=v*PHI**i;
   update();
 }
 function setMode(m){
@@ -184,24 +196,61 @@ function setMode(m){
   if(m==='gold')st.g=st.fib[0];
   st.mode=m;update();
 }
-function openEd(i){edI=i;ed.hidden=false;ed.inputMode=isFt()?'text':'decimal';ed.value=isFt()?ftin(lens()[i],false):+lens()[i].toFixed(2);ed.setAttribute('aria-label',`Length of square ${i+1}`);draw();ed.focus();ed.select()}
+function openEd(i){const s=lens(),v=i===N?s[0]+s[1]:s[i];edI=i;ed.hidden=false;ed.inputMode=isFt()?'text':'decimal';ed.value=isFt()?ftin(v,false):+v.toFixed(2);ed.setAttribute('aria-label',i===N?'Total width':`Length of square ${i+1}`);draw();ed.focus();ed.select()}
 function closeEd(){if(edI<0)return;const i=edI;edI=-1;ed.hidden=true;draw();svg.querySelector(`[data-i="${i}"]`)?.focus({preventScroll:true})}
 $('mFib').addEventListener('click',()=>setMode('fib'));
 $('mGold').addEventListener('click',()=>setMode('gold'));
 $('round').addEventListener('click',()=>{st.round=!st.round;update()});
-$('width').addEventListener('input',e=>{
-  const w=parseLen(e.target.value);
-  if(!(w>0))return;
-  if(st.mode==='fib')st.fib=fibWidth(w);else st.g=w/PHI;
-  update();
-});
-$('width').addEventListener('focus',e=>{e.target.inputMode=isFt()?'text':'decimal'});
-$('width').addEventListener('blur',()=>widthBox());
-$('reset').addEventListener('click',()=>{st.fib=[...FIB];st.g=FIB[0];update()});
+$('reset').addEventListener('click',()=>{view.z=1;view.px=view.py=0;st.fib=[...FIB];st.g=FIB[0];update()});
 $('units').addEventListener('click',e=>{const b=e.target.closest('button');if(b){st.unit=b.dataset.u;update()}});
-svg.addEventListener('click',e=>{const q=e.target.closest('[data-i]');if(q)openEd(+q.dataset.i)});
+function zoomAt(mx,my,f){
+  const c=cur,z=Math.min(300,Math.max(1,view.z*f));
+  if(!c||z===view.z)return;
+  const ux=(mx-c.ox)/c.k,uy=(my-c.oy)/c.k,k2=c.k0*z;
+  view.z=z;
+  view.px=z===1?0:mx-ux*k2-c.W/2-(c.ox0-c.W/2)*z;
+  view.py=z===1?0:my-uy*k2-c.H/2-(c.oy0-c.H/2)*z;
+  draw();
+}
+function eye(){const q=cur.sq.at(-1);return[cur.ox+(q.x+q.v/2)*cur.k,cur.oy+(q.y+q.v/2)*cur.k]}
+$('zIn').addEventListener('click',()=>{if(!cur)return;zoomAt(...eye(),2);const[x,y]=eye();view.px+=cur.W/2-x;view.py+=cur.H/2-y;draw()});
+$('zOut').addEventListener('click',()=>{if(cur)zoomAt(...eye(),.5)});
+$('zFit').addEventListener('click',()=>{view.z=1;view.px=view.py=0;draw()});
+fig.addEventListener('wheel',e=>{
+  e.preventDefault();
+  const r=fig.getBoundingClientRect();
+  zoomAt(e.clientX-r.left,e.clientY-r.top,Math.exp(-e.deltaY*(e.ctrlKey?.01:.002)));
+},{passive:false});
+const pts=new Map();
+let last=null,pinchD=0,moved=0;
+const rel=e=>{const r=fig.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}};
+svg.addEventListener('pointerdown',e=>{
+  pts.set(e.pointerId,rel(e));
+  if(pts.size===1){last=rel(e);moved=0}
+  if(pts.size===2){const[a,b]=[...pts.values()];pinchD=Math.hypot(a.x-b.x,a.y-b.y)}
+});
+window.addEventListener('pointermove',e=>{
+  if(!pts.has(e.pointerId))return;
+  const p=rel(e);pts.set(e.pointerId,p);
+  if(pts.size===2){
+    const[a,b]=[...pts.values()],d=Math.hypot(a.x-b.x,a.y-b.y);
+    if(pinchD)zoomAt((a.x+b.x)/2,(a.y+b.y)/2,d/pinchD);
+    pinchD=d;moved=99;
+  }else if(last&&view.z>1){
+    view.px+=p.x-last.x;view.py+=p.y-last.y;
+    moved+=Math.abs(p.x-last.x)+Math.abs(p.y-last.y);
+    last=p;draw();
+  }
+});
+const endPt=e=>{pts.delete(e.pointerId);if(pts.size<2)pinchD=0;if(!pts.size)last=null};
+window.addEventListener('pointerup',endPt);
+window.addEventListener('pointercancel',endPt);
+svg.addEventListener('click',e=>{
+  if(moved>5){moved=0;return}
+  const q=e.target.closest('[data-i]');if(q)openEd(+q.dataset.i);
+});
 svg.addEventListener('keydown',e=>{const q=e.target.closest('[data-i]');if(q&&(e.key==='Enter'||e.key===' ')){e.preventDefault();openEd(+q.dataset.i)}});
-svg.addEventListener('mouseover',e=>{const q=e.target.closest('[data-i]');const i=q?+q.dataset.i:-1;if(i!==hi){hi=i;draw()}});
+svg.addEventListener('mouseover',e=>{const q=e.target.closest('[data-i]');const i=q&&+q.dataset.i<N?+q.dataset.i:-1;if(i!==hi){hi=i;draw()}});
 svg.addEventListener('mouseleave',()=>{hi=-1;draw()});
 ed.addEventListener('input',()=>setLen(edI,parseLen(ed.value)));
 ed.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key==='Escape')closeEd()});
