@@ -24,6 +24,7 @@ main.band{padding-top:0;display:flex;flex-direction:column;gap:12px}
 h1{font:700 clamp(32px,4.4vw,50px)/1.05 Inter,system-ui,sans-serif;letter-spacing:-.02em;margin:0;text-wrap:balance}
 .bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 22px}
 .grp{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+#width{width:7em;text-align:right;font-weight:600}
 .lab{font-size:14px;color:var(--mute)}
 .fig{position:relative;height:clamp(300px,62vh,640px);border:1px solid var(--rule);border-radius:6px;background:var(--bg)}
 .fig>svg{position:absolute;inset:0;width:100%;height:100%}
@@ -56,6 +57,7 @@ button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var
 <div class="grp"><span class="lab">Unit</span><div class="seg" id="units" role="group" aria-label="Unit"></div></div>
 <button id="reset" type="button">Reset</button>
 </div>
+<div class="grp"><label class="lab" for="width" id="wLab">Total width</label><input id="width" type="text" inputmode="decimal" autocomplete="off"></div>
 <div class="fig" id="fig"><svg id="svg" aria-label="Rectangle divided into six squares with a spiral. Select a square to change its length."></svg><input id="ed" class="ed" type="text" inputmode="decimal" autocomplete="off" aria-label="Length" hidden></div>
 <p class="hint" id="hint"></p>
 </main>
@@ -85,15 +87,23 @@ const lab=v=>isFt()?ftin(v,st.round):st.round?String(Math.round(v)):fmt(v);
 const fmt=v=>Number.isFinite(v)?v.toLocaleString(undefined,{maximumFractionDigits:2}):'—';
 const tone=(k,n)=>`color-mix(in srgb,var(--gold) ${Math.round(92-62*k/Math.max(1,n-1))}%,var(--bg))`;
 const gold=(s1,n)=>Array.from({length:n},(_,k)=>s1/PHI**k);
-function fibFrom(v,i){
-  const r=Math.round(v/PHI);
-  const down=[v,r>0&&r<=v?r:v/PHI];
-  while(down.length<N-i){
+function fibDown(a,b,n){
+  const down=[a,b];
+  while(down.length<n){
     const c=down.at(-2)-down.at(-1);
-    if(c<=1e-9||c>down.at(-1)+1e-9)break;
+    if(c<=1e-9||c>down.at(-1)+1e-9)return null;
     down.push(c);
   }
-  if(down.length<N-i)return FIB.map(x=>x*v/FIB[i]);
+  return down;
+}
+function fibWidth(w){
+  const a=Math.round(w/PHI),b=w-a;
+  return(b>0&&b<=a&&fibDown(a,b,N))||FIB.map(x=>x*w/(FIB[0]+FIB[1]));
+}
+function fibFrom(v,i){
+  const r=Math.round(v/PHI);
+  const down=fibDown(v,r>0&&r<=v?r:v/PHI,N-i);
+  if(!down)return FIB.map(x=>x*v/FIB[i]);
   const up=[];
   let a=down[0],b=down[1];
   for(let k=0;k<i;k++){const p=a+b;up.unshift(p);b=a;a=p}
@@ -158,7 +168,12 @@ function controls(){
   if(isFt())$('hint').textContent+=' Type feet and inches like 5\'2". A number on its own means inches.';
   if(st.round)$('hint').textContent+=' Labels are rounded to the nearest whole number. The drawing keeps the exact sizes.';
 }
-function update(){controls();draw();save()}
+function widthBox(){
+  const s=lens(),w=s[0]+s[1];
+  if(document.activeElement!==$('width'))$('width').value=isFt()?ftin(w,false):+w.toFixed(2);
+  $('wLab').textContent=`Total width (${isFt()?'ft/in':st.unit})`;
+}
+function update(){controls();widthBox();draw();save()}
 function setLen(i,v){
   if(!(v>0))return;
   if(st.mode==='fib')st.fib=fibFrom(v,i);else st.g=v*PHI**i;
@@ -174,6 +189,14 @@ function closeEd(){if(edI<0)return;const i=edI;edI=-1;ed.hidden=true;draw();svg.
 $('mFib').addEventListener('click',()=>setMode('fib'));
 $('mGold').addEventListener('click',()=>setMode('gold'));
 $('round').addEventListener('click',()=>{st.round=!st.round;update()});
+$('width').addEventListener('input',e=>{
+  const w=parseLen(e.target.value);
+  if(!(w>0))return;
+  if(st.mode==='fib')st.fib=fibWidth(w);else st.g=w/PHI;
+  update();
+});
+$('width').addEventListener('focus',e=>{e.target.inputMode=isFt()?'text':'decimal'});
+$('width').addEventListener('blur',()=>widthBox());
 $('reset').addEventListener('click',()=>{st.fib=[...FIB];st.g=FIB[0];update()});
 $('units').addEventListener('click',e=>{const b=e.target.closest('button');if(b){st.unit=b.dataset.u;update()}});
 svg.addEventListener('click',e=>{const q=e.target.closest('[data-i]');if(q)openEd(+q.dataset.i)});
