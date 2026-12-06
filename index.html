@@ -71,7 +71,7 @@ button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var
 const N=8;
 const PHI=(1+Math.sqrt(5))/2;
 const FIB=[21,13,8,5,3,2,1,1];
-const UNITS=[['mm','mm'],['cm','cm'],['m','m'],['ftin','ft/in']];
+const UNITS=[['mm','mm',1],['cm','cm',10],['m','m',1000],['ftin','ft/in',25.4]];
 const $=id=>document.getElementById(id);
 const svg=$('svg'),fig=$('fig'),ed=$('ed');
 const esc=v=>String(v).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -136,7 +136,7 @@ function layout(s){
   });
 }
 function draw(){
-  const W=fig.clientWidth,H=fig.clientHeight,P=W<520?14:26,PT=48;
+  const W=fig.clientWidth,H=fig.clientHeight,P=W<520?14:26,PT=78;
   const sq=layout(lens());
   const xs=sq.flatMap(q=>[q.x,q.x+q.v]),ys=sq.flatMap(q=>[q.y,q.y+q.v]);
   const x0=Math.min(...xs),y0=Math.min(...ys),bw=Math.max(...xs)-x0,bh=Math.max(...ys)-y0;
@@ -164,11 +164,11 @@ function draw(){
     if(r>=70&&u)out+=`<text x="${cx}" y="${cy+fs*.2+20}" text-anchor="middle" font-size="14" fill="var(--ink)">${u}</text>`;
   });
   {
-    const xa=X(x0),xb=X(x0+bw),ya=Y(y0)-18,m=(xa+xb)/2,hd=8;
+    const xa=X(x0),xb=X(x0+bw),ya=Y(y0)-34,m=(xa+xb)/2,hd=8;
     out+=`<g stroke="var(--ink)" stroke-width="1.5" fill="var(--ink)"><line x1="${xa+2}" y1="${ya}" x2="${xb-2}" y2="${ya}"/><path stroke="none" d="M${xa} ${ya}l${hd} -${hd/2}v${hd}zM${xb} ${ya}l-${hd} -${hd/2}v${hd}z"/></g>`;
-    const s=lens(),wt=lab(s[0]+s[1])+(u?' '+u:''),tw=wt.length*9+28;
+    const s=lens(),wt=lab(s[0]+s[1])+(u?' '+u:''),tw=wt.length*11+44;
     boxes[N]={cx:m,cy:ya};
-    if(edI!==N)out+=`<rect class="wl" data-i="${N}" tabindex="0" role="button" aria-label="Total width ${esc(wt)}. Change total width" x="${m-tw/2}" y="${ya-15}" width="${tw}" height="30" rx="5" fill="var(--bg)" stroke="var(--rule)"/><text x="${m}" y="${ya+5}" text-anchor="middle" font-size="14" font-weight="600" fill="var(--ink)">${esc(wt)}</text>`;
+    if(edI!==N)out+=`<rect class="wl" data-i="${N}" tabindex="0" role="button" aria-label="Total width ${esc(wt)}. Change total width" x="${m-tw/2}" y="${ya-20}" width="${tw}" height="40" rx="6" fill="var(--bg)" stroke="var(--rule)"/><text x="${m}" y="${ya+6}" text-anchor="middle" font-size="17" font-weight="600" fill="var(--ink)">${esc(wt)}</text>`;
   }
   svg.innerHTML=out;
   if(edI>=0){const b=boxes[edI];ed.style.left=(b.cx-52)+'px';ed.style.top=(b.cy-22)+'px'}
@@ -179,10 +179,9 @@ function controls(){
   $('round').setAttribute('aria-pressed',!!st.round);
   $('units').innerHTML=UNITS.map(([k,l])=>`<button type="button" data-u="${k}" aria-pressed="${st.unit===k}">${l}</button>`).join('');
   $('hint').textContent=st.mode==='fib'
-    ?'Click a square or the total width to type a new length. Scroll, pinch or use + to zoom in on the small squares, and drag to move around. Squares below it are found by subtracting, squares above it by adding. Numbers too small for 8 whole squares use fractions.'
-    :'Click a square or the total width to type a new length. Scroll, pinch or use + to zoom in on the small squares, and drag to move around. Every square stays 1.618 times the next one.';
+    ?'Click a square or the total width to type a new length. Square lengths are found by adding the two previous squares. The drawing maintains 8 boxes.'
+    :'Click a square or the total width to type a new length. Every square stays 1.618 times the next one. The drawing maintains 8 boxes.';
   if(isFt())$('hint').textContent+=' Type feet and inches like 5\'2". A number on its own means inches.';
-  if(st.round)$('hint').textContent+=' Labels are rounded to the nearest whole number. The drawing keeps the exact sizes.';
 }
 function update(){controls();draw();save()}
 function setLen(i,v){
@@ -202,7 +201,7 @@ $('mFib').addEventListener('click',()=>setMode('fib'));
 $('mGold').addEventListener('click',()=>setMode('gold'));
 $('round').addEventListener('click',()=>{st.round=!st.round;update()});
 $('reset').addEventListener('click',()=>{view.z=1;view.px=view.py=0;st.fib=[...FIB];st.g=FIB[0];update()});
-$('units').addEventListener('click',e=>{const b=e.target.closest('button');if(b){st.unit=b.dataset.u;update()}});
+$('units').addEventListener('click',e=>{const b=e.target.closest('button');if(b){const mm=k=>UNITS.find(u=>u[0]===k)[2],f=mm(st.unit)/mm(b.dataset.u);st.fib=st.fib.map(x=>x*f);st.g*=f;st.unit=b.dataset.u;update()}});
 function zoomAt(mx,my,f){
   const c=cur,z=Math.min(300,Math.max(1,view.z*f));
   if(!c||z===view.z)return;
